@@ -34,7 +34,7 @@ button{cursor:pointer}button.on,#go{background:#ffcc66;color:#2a0712}
  <input id="msg" aria-label="Message" placeholder="Say something, press Enter" maxlength="60">
 </div>
 
-<a-scene renderer="antialias:true" cursor="rayOrigin:mouse" raycaster="objects:.food" vr-mode-ui="enabled:true">
+<a-scene renderer="antialias:true" cursor="rayOrigin:mouse" raycaster="objects:.food *" vr-mode-ui="enabled:true">
  <a-sky color="#070b1f"></a-sky>
  <a-entity stars city></a-entity>
  <a-sphere position="-18 20 -40" radius="2" material="shader:flat;color:#eef2ff"></a-sphere>
@@ -42,7 +42,7 @@ button{cursor:pointer}button.on,#go{background:#ffcc66;color:#2a0712}
  <a-entity id="world"></a-entity>
  <a-entity id="rig" position="0 0 1.15">
   <a-camera id="cam" position="0 1.35 0" look-controls wasd-controls="acceleration:12" stay></a-camera>
-  <a-entity laser-controls="hand:right" raycaster="objects:.food"></a-entity>
+  <a-entity laser-controls="hand:right" raycaster="objects:.food *"></a-entity>
  </a-entity>
  <a-text id="say" position="0 1.85 0" align="center" width="2.4" color="#ffcc66" value="" billboard></a-text>
 </a-scene>
@@ -145,7 +145,8 @@ setInterval(()=>document.querySelectorAll('.watch').forEach(e=>e.setAttribute('v
 let role='boy',peer,conn,retry,eaten=new Set(),audio,wind;
 const other=r=>r==='boy'?'girl':'boy';
 const status=t=>$('status').textContent=t;
-let sayTimer;function say(t){$('say').setAttribute('value',t);status(t);clearTimeout(sayTimer);sayTimer=setTimeout(()=>{$('say').setAttribute('value','');status(conn&&conn.open?'Partner connected!':'Waiting for partner to join...')},3500)}
+let sayTimer;function say(t){$('say').setAttribute('value',t);status(t);clearTimeout(sayTimer);sayTimer=setTimeout(()=>{$('say').setAttribute('value','');status(idle())},3500)}
+const idle=()=>(conn&&conn.open?'Partner connected!':'Waiting for partner to join...')+' Room: '+$('room').value;
 const send=d=>conn&&conn.open&&conn.send(d);
 
 function sit(){const g=role==='girl';$('rig').setAttribute('position',`0 0 ${g?-1.15:1.15}`);$('rig').setAttribute('rotation',`0 ${g?180:0} 0`);
@@ -165,7 +166,7 @@ function refill(){eaten.forEach(id=>{const e=$(id);e.removeAttribute('animation'
 document.querySelectorAll('.food').forEach(e=>e.addEventListener('click',()=>{const id=e.id;if(eaten.has(id))return;eat(id,'You');send({t:'eat',id})}));
 
 function wire(c){conn=c;
- c.on('open',()=>{status('Partner connected!');if(peer.isHost)c.send({t:'hello',role,eaten:[...eaten]})});
+ c.on('open',()=>{status(idle());if(peer.isHost)c.send({t:'hello',role,eaten:[...eaten]})});
  c.on('data',d=>{
   if(d.t==='hello'){role=other(d.role);sit();refill();d.eaten.forEach(i=>eat(i,'Your partner'));say('Partner connected!')}
   if(d.t==='move'){const a=$('av-'+other(role));a.querySelector('.head').object3D.rotation.set(d.x,d.y,0);
@@ -179,10 +180,10 @@ function wire(c){conn=c;
 function connect(){
  const id='rooftop-dinner-'+$('room').value;
  peer=new Peer(id);peer.isHost=true;
- peer.on('open',()=>status('Waiting for partner to join...'));
+ peer.on('open',()=>status(idle()));
  peer.on('connection',c=>{if(conn&&conn.open){c.on('open',()=>c.close());return}wire(c)});
  peer.on('error',e=>{
-  if(e.type==='unavailable-id'){peer.destroy();peer=new Peer();peer.on('open',()=>wire(peer.connect(id)));peer.on('error',restart)}
+  if(e.type==='unavailable-id'){peer.destroy();peer=new Peer();peer.on('open',()=>{status('Joining room '+$('room').value+'...');wire(peer.connect(id));setTimeout(()=>{if(!conn||!conn.open)status('Room found but cannot connect. Try both devices on one Wi-Fi or hotspot')},10000)});peer.on('error',restart)}
   else restart()})}
 function restart(){clearTimeout(retry);status('Reconnecting... you can still look around');retry=setTimeout(()=>{peer.destroy();conn=null;connect()},5000)}
 
@@ -193,10 +194,11 @@ $('go').onclick=()=>{
  location.hash='room='+$('room').value;audio=new AudioContext();
  $('join').remove();$('hud').style.display='flex';sit();connect();
  setInterval(()=>{const c=$('cam').object3D;send({t:'move',x:c.rotation.x,y:c.rotation.y,px:c.position.x*(role==='girl'?1:1),pz:c.position.z})},100)};
+addEventListener('hashchange',()=>{if(peer&&location.hash!=='#room='+$('room').value)location.reload()});
 $('share').onclick=()=>navigator.clipboard.writeText(location.href).then(()=>say('Invite link copied'),()=>say('Copy the link from the address bar'));
-$('heart').onclick=()=>{hearts();send({t:'heart'});say('Heart sent')};
+$('heart').onclick=()=>{hearts();send({t:'heart'});say(conn&&conn.open?'Heart sent':'Not connected yet')};
 $('reset').onclick=()=>{refill();send({t:'reset'})};
-$('msg').onkeydown=e=>{if(e.key==='Enter'&&e.target.value){send({t:'msg',text:e.target.value});say('You: '+e.target.value);e.target.value='';e.target.blur()}};
+$('msg').onkeydown=e=>{if(e.key==='Enter'&&e.target.value){send({t:'msg',text:e.target.value});say(conn&&conn.open?'You: '+e.target.value:'Not connected yet');e.target.value='';e.target.blur()}};
 $('sound').onclick=()=>{
  if(wind){wind.src.stop();clearInterval(wind.chime);wind=null;return}
  const buf=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
