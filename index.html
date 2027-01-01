@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rooftop candlelight dinner</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+body{margin:0;font:16px system-ui,sans-serif;color:#fbead2}
+#join{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#070b1fcc}
+#card{width:min(340px,86vw);background:#3d0a1b;padding:24px;border:1px solid #ffcc66;border-radius:160px 160px 12px 12px;text-align:center}
+h1{font:700 34px 'Cormorant Garamond',serif;margin:38px 0 12px}
+input,button{font:inherit;padding:10px;border-radius:6px;border:1px solid #ffcc66;background:#14081a;color:#fbead2;box-sizing:border-box}
+button{cursor:pointer}button.on,#go{background:#ffcc66;color:#2a0712}
+#card input,#go{width:100%;margin-top:10px}
+#hud{position:fixed;left:8px;right:8px;bottom:8px;z-index:5;display:none;flex-wrap:wrap;gap:6px;justify-content:center}
+#status{position:fixed;top:8px;left:8px;z-index:5;background:#14081acc;padding:8px 12px;border-radius:6px}
+</style>
+</head>
+<body>
+<div id="join"><div id="card">
+ <h1>Dinner under the stars</h1>
+ <p>Choose your seat</p>
+ <button id="boy" class="on">Join as Boy</button> <button id="girl">Join as Girl</button>
+ <input id="room" aria-label="Room code" placeholder="Room code">
+ <button id="go">Join dinner</button>
+</div></div>
+<div id="status">Choose a seat to begin</div>
+<div id="hud">
+ <button id="heart">Send a heart</button><button id="sound">Night sounds</button>
+ <button id="reset">Refill plates</button><button id="share">Copy invite link</button>
+ <input id="msg" aria-label="Message" placeholder="Say something, press Enter" maxlength="60">
+</div>
+
+<a-scene renderer="antialias:true" cursor="rayOrigin:mouse" raycaster="objects:.food" vr-mode-ui="enabled:true">
+ <a-sky color="#070b1f"></a-sky>
+ <a-entity stars city></a-entity>
+ <a-sphere position="-18 20 -40" radius="2" material="shader:flat;color:#eef2ff"></a-sphere>
+ <a-light type="hemisphere" color="#4a5f8f" ground-color="#1a2639" intensity="0.8"></a-light>
+ <a-entity id="world"></a-entity>
+ <a-entity id="rig" position="0 0 1.15">
+  <a-camera id="cam" position="0 1.35 0" look-controls wasd-controls="acceleration:12" stay></a-camera>
+  <a-entity laser-controls="hand:right" raycaster="objects:.food"></a-entity>
+ </a-entity>
+ <a-text id="say" position="0 1.85 0" align="center" width="2.4" color="#ffcc66" value="" billboard></a-text>
+</a-scene>
+
+<script>
+const $=id=>document.getElementById(id), rnd=(a,b)=>a+Math.random()*(b-a);
+
+AFRAME.registerComponent('stars',{init(){
+ this.layers=[0,1].map(()=>{const p=[];for(let i=0;i<900;i++){const a=rnd(0,6.283),y=rnd(.05,1),r=Math.sqrt(1-y*y);p.push(80*r*Math.cos(a),80*y,80*r*Math.sin(a))}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  const m=new THREE.PointsMaterial({color:0xffffff,size:.25,transparent:true});this.el.object3D.add(new THREE.Points(g,m));return m})},
+ tick(t){this.layers.forEach((m,i)=>m.opacity=.7+.3*Math.sin(t/700+i*3))}});
+
+AFRAME.registerComponent('city',{init(){
+ const c=document.createElement('canvas');c.width=64;c.height=128;const x=c.getContext('2d');
+ x.fillStyle='#0d1228';x.fillRect(0,0,64,128);
+ for(let i=4;i<60;i+=10)for(let j=4;j<124;j+=8)if(Math.random()<.4){x.fillStyle=Math.random()<.8?'#ffd27a':'#9fd0ff';x.fillRect(i,j,5,4)}
+ const mat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)});
+ for(let i=0;i<80;i++){const a=i/80*6.283,r=rnd(20,55),top=rnd(-14,2),h=top+40;
+  const b=new THREE.Mesh(new THREE.BoxGeometry(rnd(3,6),h,rnd(3,6)),mat);
+  b.position.set(r*Math.cos(a),top-h/2,r*Math.sin(a));this.el.object3D.add(b)}}});
+
+AFRAME.registerComponent('limb',{schema:{a:{type:'vec3'},b:{type:'vec3'},r:{default:.05},c:{default:'#fff'}},init(){
+ const d=this.data,a=new THREE.Vector3().copy(d.a),v=new THREE.Vector3().copy(d.b).sub(a);
+ const m=new THREE.Mesh(new THREE.CylinderGeometry(d.r,d.r,v.length(),10),new THREE.MeshStandardMaterial({color:d.c}));
+ m.position.copy(a).addScaledVector(v,.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());this.el.setObject3D('mesh',m)}});
+
+AFRAME.registerComponent('flicker',{tick(t){const f=1+.12*Math.sin(t/90)+.08*Math.sin(t/37);
+ $('glow').setAttribute('light','intensity',1.5*f);$('flame').object3D.scale.set(1,1.8*f,1)}});
+AFRAME.registerComponent('stay',{tick(){const p=this.el.object3D.position;p.x=Math.max(-3,Math.min(3,p.x));p.z=Math.max(-3,Math.min(3,p.z))}});
+AFRAME.registerComponent('billboard',{tick(){const v=new THREE.Vector3();$('cam').object3D.getWorldPosition(v);this.el.object3D.lookAt(v)}});
+
+const E=(tag,pos,attr,kids='')=>`<a-${tag} position="${pos}" ${attr}>${kids}</a-${tag}>`;
+const ball=(p,r,c,x='')=>E('sphere',p,`radius="${r}" color="${c}" segments-width="12" segments-height="8" ${x}`);
+const cyl=(p,r,h,c,x='')=>E('cylinder',p,`radius="${r}" height="${h}" color="${c}" ${x}`);
+const box=(p,w,h,d,c,x='')=>E('box',p,`width="${w}" height="${h}" depth="${d}" color="${c}" ${x}`);
+const limb=(a,b,r,c)=>`<a-entity limb="a:${a};b:${b};r:${r};c:${c}"></a-entity>`;
+const food=(id,p,k)=>E('entity',p,`id="${id}" class="food"`,k);
+
+let w=box('0 -.1 0',8,.2,8,'#3a2a24');
+for(let i=-3.5;i<4;i+=.5)w+=box(`${i} .003 0`,.015,.005,8,'#1c120f');
+for(const [x,z,wd,dp] of [[0,-4,8,.05],[0,4,8,.05],[-4,0,.05,8],[4,0,.05,8]])
+ w+=box(`${x} .55 ${z}`,wd,1,dp,'#9fd0ff','opacity=".14"')+box(`${x} 1.08 ${z}`,wd+.06,.06,dp+.04,'#b8c0cc','metalness=".7"');
+for(let i=0;i<25;i++){const x=-4+i/3;w+=ball(`${x} ${2.5-.3*Math.sin(i/24*Math.PI)} -3.9`,.035,'#ffd27a','material="shader:flat"')}
+w+=cyl('-4 1.3 -3.9',.04,2.6,'#555')+cyl('4 1.3 -3.9',.04,2.6,'#555');
+// table, chairs, candle
+w+=cyl('0 .38 0',.08,.76,'#222')+cyl('0 .765 0',.72,.03,'#eee3d0')+cyl('0 .66 0',.735,.2,'#e4d5bd','open-ended="true" side="double"');
+for(const s of [1,-1]){w+=box(`0 .48 ${1.15*s}`,.5,.06,.46,'#5a3a22')+box(`0 .83 ${1.4*s}`,.5,.65,.05,'#5a3a22');
+ for(const x of [-.21,.21])for(const z of [.97,1.33])w+=cyl(`${x} .23 ${z*s}`,.025,.46,'#3a2416')}
+w+=cyl('0 .8 0',.07,.03,'#c9a24a')+cyl('0 .9 0',.027,.18,'#f5ead0')+ball('0 1.02 0',.022,'#ffd060','id="flame" material="shader:flat"')
+ +'<a-entity id="glow" flicker position="0 1.12 0" light="type:point;color:#ffaa55;distance:6;decay:1.2"></a-entity>';
+const plate=(x,z,r)=>cyl(`${x} .788 ${z}`,r,.012,'#fff');
+// pizza: 6 slices
+w+=plate(-.4,0,.2);
+for(let i=0;i<6;i++){const t=`theta-start="${i*60}" theta-length="57" side="double"`,a=(i*60+28)*Math.PI/180;
+ w+=food('pizza'+i,'-.4 .8 0',cyl('0 0 0',.18,.02,'#d99a4e',t)+cyl('0 .012 0',.155,.008,'#b92d1c',t)+cyl('0 .018 0',.145,.008,'#f6cc55',t)
+ +cyl(`${.09*Math.sin(a)} .026 ${.09*Math.cos(a)}`,.022,.006,'#9c1f16')+ball(`${.12*Math.sin(a+.2)} .025 ${.12*Math.cos(a+.2)}`,.009,'#3d8b37'))}
+// vada pav
+w+=plate(.42,.02,.18);
+[-.07,.09].forEach((d,i)=>w+=food('vada'+i,`${.42+d} .81 ${.02}`,ball('0 0 0',.07,'#d9963f','scale="1 .35 1"')+ball('0 .03 0',.058,'#e8a317','scale="1 .45 1"')+ball('0 .06 0',.07,'#c98232','scale="1 .45 1"')));
+w+=limb('.38 .8 .15','.48 .8 .14',.009,'#3f8f2f');
+// pani puri
+w+=plate(-.24,-.39,.17)+cyl('.02 .815 -.5',.065,.05,'#b8c0cc')+cyl('.02 .842 -.5',.058,.006,'#6fbf5a');
+for(let i=0;i<6;i++){const a=i*1.047;w+=food('puri'+i,`${-.24+.095*Math.cos(a)} .83 ${-.39+.095*Math.sin(a)}`,ball('0 0 0',.044,'#d8a24e','scale="1 .8 1"')+cyl('0 .034 0',.018,.004,'#6b3f16'))}
+// cake: 4 slices
+w+=plate(.28,-.35,.16);
+for(let i=0;i<4;i++){const t=`theta-start="${i*90}" theta-length="86" side="double"`,a=(i*90+45)*Math.PI/180;
+ w+=food('cake'+i,'.28 .83 -.35',cyl('0 0 0',.125,.07,'#7a3f27',t)+cyl('0 .042 0',.128,.018,'#ffd9e2',t)+ball(`${.07*Math.sin(a)} .068 ${.07*Math.cos(a)}`,.02,'#d0103a'))}
+// ice cream: 2 cups, 2 scoops each
+[-.22,.22].forEach((x,i)=>{w+=cyl(`${x} .835 .42`,.065,.09,'#8e1b3a');
+ w+=food('iceA'+i,`${x} .9 .42`,ball('0 0 0',.058,i?'#5b3320':'#fff1c9'))+food('iceB'+i,`${x} .975 .42`,ball('0 0 0',.045,'#ff8fab'))});
+
+// avatars: local -z is the way each person faces
+function avatar(g){
+ const skin='#c68a63';let b='',h=ball('0 0 0',.15,skin);
+ for(const x of [-.05,.05])h+=ball(`${x} .02 -.14`,.017,'#1c1210');
+ h+=E('torus','0 -.045 -.141','radius=".045" radius-tubular=".008" arc="180" rotation="0 0 180" color="#9c3040"');
+ if(g){const dress='#800f2f',hair='#25140f';
+  for(let i=0;i<110;i++){const a=rnd(-2.25,2.25),y=rnd(-.28,.15),r=y>-.05?.16:.19;h+=ball(`${r*Math.sin(a)} ${y} ${r*Math.cos(a)*.9+.01}`,rnd(.035,.055),hair)}
+  for(let i=0;i<24;i++)h+=ball(`${rnd(-.12,.12)} ${rnd(.12,.18)} ${rnd(-.09,.12)}`,.05,hair);
+  b+=E('cone','0 .86 0',`radius-bottom=".17" radius-top=".2" height=".46" color="${dress}"`)
+   +E('cone','0 .54 -.08',`radius-bottom=".34" radius-top=".17" height=".3" color="${dress}"`)
+   +E('torus','0 1.1 -.01','radius=".075" radius-tubular=".008" rotation="90 0 0" color="#e8c468"');
+  for(const x of [-.1,.1])b+=limb(`${x} .45 -.25`,`${x} .04 -.28`,.045,skin);
+ }else{h+=ball('0 .06 .02',.155,'#17100d','scale="1.03 .75 1.05"');
+  b+=cyl('0 .86 0',.19,.46,'#121216')+box('0 .64 0',.38,.07,.3,'#3b2a1d');
+  for(let y=.72;y<1.05;y+=.09)b+=ball(`0 ${y} -.192`,.01,'#ddd');
+  for(const x of [-.11,.11])b+=limb(`${x} .58 0`,`${x} .56 -.4`,.085,'#2f5f98')+limb(`${x} .56 -.4`,`${x} .05 -.42`,.07,'#2f5f98')+box(`${x} .035 -.47`,.13,.07,.22,'#222');
+ }
+ const sleeve=g?'#800f2f':'#121216';
+ for(const s of [-1,1])b+=limb(`${.2*s} 1.03 0`,`${.28*s} .84 -.18`,.052,sleeve)+limb(`${.28*s} .84 -.18`,`${.17*s} .81 -.45`,.038,g?skin:sleeve)+ball(`${.17*s} .81 -.47`,.045,skin);
+ if(!g)b+=limb('-.197 .816 -.38','-.185 .813 -.415',.047,'#333')+box('-.19 .864 -.397',.085,.018,.062,'#0a0a0a')
+   +'<a-text class="watch" position="-.19 .875 -.397" rotation="-90 0 0" align="center" width=".42" color="#5dffb0" value="10:30"></a-text>';
+ b+=cyl('0 1.13 0',.05,.1,skin);
+ return E('entity',`0 0 ${g?-1.15:1.15}`,`id="av-${g?'girl':'boy'}" rotation="0 ${g?180:0} 0"`,b+E('entity','0 1.3 0','class="head"',h));
+}
+$('world').innerHTML=w+avatar(false)+avatar(true);
+setInterval(()=>document.querySelectorAll('.watch').forEach(e=>e.setAttribute('value',new Date().toTimeString().slice(0,5))),1000);
+
+let role='boy',peer,conn,retry,eaten=new Set(),audio,wind;
+const other=r=>r==='boy'?'girl':'boy';
+const status=t=>$('status').textContent=t;
+let sayTimer;function say(t){$('say').setAttribute('value',t);status(t);clearTimeout(sayTimer);sayTimer=setTimeout(()=>{$('say').setAttribute('value','');status(conn&&conn.open?'Partner connected!':'Waiting for partner to join...')},3500)}
+const send=d=>conn&&conn.open&&conn.send(d);
+
+function sit(){const g=role==='girl';$('rig').setAttribute('position',`0 0 ${g?-1.15:1.15}`);$('rig').setAttribute('rotation',`0 ${g?180:0} 0`);
+ const look=$('cam').components['look-controls'];if(look)look.pitchObject.rotation.x=-.32;
+ $('av-'+role).querySelector('.head').object3D.visible=false;$('av-'+other(role)).querySelector('.head').object3D.visible=true}
+
+function tone(f,d,v=.12){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.setValueAtTime(v,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}
+function hearts(){for(let i=0;i<10;i++){const h=document.createElement('a-sphere'),x=rnd(-.3,.3),z=rnd(-.3,.3);
+ h.setAttribute('radius',.025);h.setAttribute('color','#ff5c8a');h.setAttribute('material','shader:flat');h.setAttribute('position',`${x} 1 ${z}`);
+ h.setAttribute('animation',`property:position;to:${x} ${rnd(1.7,2.2)} ${z};dur:1800`);document.querySelector('a-scene').appendChild(h);setTimeout(()=>h.remove(),1900)}}
+function eat(id,who){const e=$(id);if(!e||eaten.has(id))return;eaten.add(id);
+ e.classList.remove('food');e.setAttribute('animation','property:scale;to:0.01 0.01 0.01;dur:350');setTimeout(()=>{if(eaten.has(id))e.object3D.visible=false},380);
+ tone(300,.12);setTimeout(()=>tone(220,.15),130);hearts();
+ const n={pizz:'pizza',vada:'vada pav',puri:'pani puri',cake:'cake',iceA:'ice cream',iceB:'ice cream'}[id.slice(0,4)];say(`${who} enjoyed some ${n}. Yum!`)}
+function refill(){eaten.forEach(id=>{const e=$(id);e.removeAttribute('animation');e.object3D.scale.set(1,1,1);e.object3D.visible=true;e.classList.add('food')});eaten.clear();say('Plates refilled')}
+
+document.querySelectorAll('.food').forEach(e=>e.addEventListener('click',()=>{const id=e.id;if(eaten.has(id))return;eat(id,'You');send({t:'eat',id})}));
+
+function wire(c){conn=c;
+ c.on('open',()=>{status('Partner connected!');if(peer.isHost)c.send({t:'hello',role,eaten:[...eaten]})});
+ c.on('data',d=>{
+  if(d.t==='hello'){role=other(d.role);sit();refill();d.eaten.forEach(i=>eat(i,'Your partner'));say('Partner connected!')}
+  if(d.t==='move'){const a=$('av-'+other(role));a.querySelector('.head').object3D.rotation.set(d.x,d.y,0);
+   const s=other(role)==='girl'?-1:1;a.object3D.position.set(s*d.px,0,s*(1.15+d.pz))}
+  if(d.t==='eat')eat(d.id,'Your partner');
+  if(d.t==='reset')refill();
+  if(d.t==='heart'){hearts();say('Your partner sent you a heart')}
+  if(d.t==='msg')say('Partner: '+String(d.text).slice(0,60))});
+ c.on('close',()=>{status('Disconnected. Waiting for partner...');conn=null;if(!peer.isHost)restart()})}
+
+function connect(){
+ const id='rooftop-dinner-'+$('room').value;
+ peer=new Peer(id);peer.isHost=true;
+ peer.on('open',()=>status('Waiting for partner to join...'));
+ peer.on('connection',c=>{if(conn&&conn.open){c.on('open',()=>c.close());return}wire(c)});
+ peer.on('error',e=>{
+  if(e.type==='unavailable-id'){peer.destroy();peer=new Peer();peer.on('open',()=>wire(peer.connect(id)));peer.on('error',restart)}
+  else restart()})}
+function restart(){clearTimeout(retry);status('Reconnecting... you can still look around');retry=setTimeout(()=>{peer.destroy();conn=null;connect()},5000)}
+
+$('room').value=new URLSearchParams(location.hash.slice(1)).get('room')||Math.random().toString(36).slice(2,8);
+for(const r of ['boy','girl'])$(r).onclick=()=>{role=r;$(r).className='on';$(other(r)).className=''};
+$('go').onclick=()=>{
+ $('room').value=$('room').value.toLowerCase().replace(/[^a-z0-9]/g,'')||'dinner';
+ location.hash='room='+$('room').value;audio=new AudioContext();
+ $('join').remove();$('hud').style.display='flex';sit();connect();
+ setInterval(()=>{const c=$('cam').object3D;send({t:'move',x:c.rotation.x,y:c.rotation.y,px:c.position.x*(role==='girl'?1:1),pz:c.position.z})},100)};
+$('share').onclick=()=>navigator.clipboard.writeText(location.href).then(()=>say('Invite link copied'),()=>say('Copy the link from the address bar'));
+$('heart').onclick=()=>{hearts();send({t:'heart'});say('Heart sent')};
+$('reset').onclick=()=>{refill();send({t:'reset'})};
+$('msg').onkeydown=e=>{if(e.key==='Enter'&&e.target.value){send({t:'msg',text:e.target.value});say('You: '+e.target.value);e.target.value='';e.target.blur()}};
+$('sound').onclick=()=>{
+ if(wind){wind.src.stop();clearInterval(wind.chime);wind=null;return}
+ const buf=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ const src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();src.buffer=buf;src.loop=true;f.frequency.value=350;g.gain.value=.08;
+ src.connect(f).connect(g).connect(audio.destination);src.start();
+ wind={src,chime:setInterval(()=>tone([523,659,784,880][Math.floor(rnd(0,4))],2.5,.05),2800)}};
+</script>
+</body>
+</html>
